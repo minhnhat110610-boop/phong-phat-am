@@ -86,11 +86,10 @@ function diag(T,heardCh){const rd=(PY[heardCh]||'').split(' ').filter(Boolean);c
  if(!rd.length)return {s:0,c:'r',m:'máy nghe thành chữ khác'};
  if(rd.some(r=>r===T||(split(r).b===t.b&&(split(r).t===5||t.t===5))))return {s:1,c:'g',m:''};
  const same=rd.map(split).find(r=>r.b===t.b);if(same)return {s:0.5,c:'o',m:`sai thanh: cần ${TN[t.t]}, máy nghe ra ${TN[same.t]}`};
- const r=split(rd[0]);const out=[];let tip='';
- if(r.i!==t.i){out.push(`phụ âm đầu: cần "${t.i||'∅'}", nghe ra "${r.i||'∅'}"`);tip=tipOf(t.i,r.i)}
- if(r.f!==t.f){out.push(`vần: cần "${t.f.replace(/v/g,'ü')}", nghe ra "${r.f.replace(/v/g,'ü')}"`);tip=tip||tipOf(t.f,r.f)}
- if(r.t!==t.t&&t.t!==5)out.push(`thanh: cần ${TN[t.t]}`);
- return {s:0,c:'r',m:out.join('; ')+(tip?` — ${tip}`:'')}}
+ const all=[split(rd[0])];const sameF=all.find(r=>r.f===t.f),sameI=all.find(r=>r.i===t.i);
+ if(sameF){const r=sameF;const tip=tipOf(t.i,r.i);return {s:0,c:'r',m:`sai phụ âm đầu: cần "${t.i||'∅'}", máy nghe ra "${r.i||'∅'}" (${heardCh} ${mark(r.b+r.t)})`+(r.t!==t.t&&t.t!==5?`; thanh cũng lệch (cần ${TN[t.t]})`:'')+(tip?` — ${tip}`:'')}}
+ if(sameI){const r=sameI;const tip=tipOf(t.f,r.f);return {s:0,c:'r',m:`sai vần: cần "${t.f.replace(/v/g,'ü')}", máy nghe ra "${r.f.replace(/v/g,'ü')}" (${heardCh} ${mark(r.b+r.t)})`+(tip?` — ${tip}`:'')}}
+ return {s:0,c:'r',m:`máy nghe thành chữ khác hẳn: ${heardCh} ${mark(all[0].b+all[0].t)}. Thường do đọc sai thanh hoặc chưa rõ nên máy đoán sang từ khác — nghe mẫu, chú ý ${TN[t.t]}, đọc lại`}}
 function lev(a,b){const m=a.length,n=b.length;let p=[...Array(n+1).keys()];for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
 const simW=(x,y)=>1-lev(x,y)/Math.max(x.length,y.length,1);
 function align(a,b,cost){const m=a.length,n=b.length,d=[...Array(m+1)].map(()=>Array(n+1).fill(0));
@@ -137,7 +136,8 @@ function listen(btn,it,kind){if(!SR)return;
   if(!best){out.innerHTML=`Máy nghe ra: “${esc(alts[0])}” — <span class="bad">không có chữ Hán; kiểm tra lại ngôn ngữ nhận giọng của trình duyệt.</span>`;return}
   const pct=Math.round(best.sc*100),cls=pct>=85?'ok':pct>=60?'wa':'bad';
   H[it.id]=H[it.id]||{};H[it.id][kind]=pct;H[it.id].t=Date.now();SV('ppa-hist',H);stat();
-  out.innerHTML=`<div>Máy nghe ra: “<span class="${kind[0]==='z'?'zh':''}">${esc(bestH)}</span>”</div><div class="${cls}">${pct}% — ${pct>=85?'Chuẩn':pct>=60?'Gần đúng, sửa vài chỗ':'Chưa chuẩn, nghe mẫu và đọc lại'}</div><div style="margin-top:6px">${best.html}</div>${best.notes.length?`<ul class="tips">${best.notes.map(n=>`<li>${n}</li>`).join('')}</ul>`:''}`};
+  const hp=kind[0]==='z'?hz(bestH).map(c=>{const r=(PY[c]||'').split(' ')[0];return r?mark(r):c}).join(' '):'';
+  out.innerHTML=`<div>Máy nghe ra: “<span class="${kind[0]==='z'?'zh':''}">${esc(bestH)}</span>”${hp?` <span class="sub">(${esc(hp)})</span>`:''}</div><div class="${cls}">${pct}% — ${pct>=85?'Chuẩn':pct>=60?'Gần đúng, sửa vài chỗ':'Chưa chuẩn, nghe mẫu và đọc lại'}</div><div style="margin-top:6px">${best.html}</div>${best.notes.length?`<ul class="tips">${best.notes.map(n=>`<li>${n}</li>`).join('')}</ul>`:''}`};
  try{rec.start()}catch(e){btn.classList.remove('on');btn.textContent='🎤 Đọc';rec=null}}
 /* ---------- render ---------- */
 function stat(){const v=Object.values(H);const avg=k=>{const a=v.flatMap(x=>Object.entries(x).filter(([kk])=>kk[0]===k).map(([,s])=>s));return a.length?Math.round(a.reduce((p,q)=>p+q,0)/a.length)+'%':'–'};$('#stat').textContent=`Điểm TB: Anh ${avg('e')} · Trung ${avg('z')}`}
