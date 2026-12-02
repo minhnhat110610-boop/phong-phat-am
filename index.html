@@ -91,34 +91,41 @@ function diag(T,heardCh){const rd=(PY[heardCh]||'').split(' ').filter(Boolean);c
  if(r.f!==t.f){out.push(`vần: cần "${t.f.replace(/v/g,'ü')}", nghe ra "${r.f.replace(/v/g,'ü')}"`);tip=tip||tipOf(t.f,r.f)}
  if(r.t!==t.t&&t.t!==5)out.push(`thanh: cần ${TN[t.t]}`);
  return {s:0,c:'r',m:out.join('; ')+(tip?` — ${tip}`:'')}}
-function align(a,b,eq){const m=a.length,n=b.length,d=[...Array(m+1)].map(()=>Array(n+1).fill(0));
+function lev(a,b){const m=a.length,n=b.length;let p=[...Array(n+1).keys()];for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+const simW=(x,y)=>1-lev(x,y)/Math.max(x.length,y.length,1);
+function align(a,b,cost){const m=a.length,n=b.length,d=[...Array(m+1)].map(()=>Array(n+1).fill(0));
  for(let i=0;i<=m;i++)d[i][0]=i;for(let j=0;j<=n;j++)d[0][j]=j;
- for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(eq(a[i-1],b[j-1])?0:1));
- const ops=[];let i=m,j=n;while(i||j){if(i&&j&&d[i][j]===d[i-1][j-1]+(eq(a[i-1],b[j-1])?0:1)){ops.unshift([i-1,j-1]);i--;j--}else if(i&&d[i][j]===d[i-1][j]+1){ops.unshift([i-1,null]);i--}else{j--}}
+ for(let i=1;i<=m;i++)for(let j=1;j<=n;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+cost(a[i-1],b[j-1]));
+ const ops=[];let i=m,j=n;const E=1e-9;while(i||j){if(i&&j&&Math.abs(d[i][j]-(d[i-1][j-1]+cost(a[i-1],b[j-1])))<E){ops.unshift([i-1,j-1]);i--;j--}else if(i&&Math.abs(d[i][j]-(d[i-1][j]+1))<E){ops.unshift([i-1,null]);i--}else{j--}}
  return ops}
 const hz=s=>[...s].filter(c=>/[一-鿿]/.test(c));
 function judgeZh(chars,pys,heard){const tc=[],tp=[];[...chars].forEach((c,k)=>{if(/[一-鿿]/.test(c)){tc.push(c);tp.push(pys[k])}});
- const hc=hz(heard);if(!hc.length)return null;const ops=align(tc,hc,(x,y)=>x===y);let tot=0;const cells=[],notes=[];
+ const hc=hz(heard);if(!hc.length)return null;
+ const ti=new Map(tc.map((c,k)=>[c,tp[k]]));const cost=(x,y)=>{if(x===y)return 0;const T=split(ti.get(x)||'');const R=(PY[y]||'').split(' ').filter(Boolean).map(split);if(!R.length)return 1;
+  if(R.some(r=>r.b===T.b))return 0.3;if(R.some(r=>r.f===T.f||r.i===T.i))return 0.6;return 0.95};
+ const ops=align(tc,hc,cost);let tot=0;const cells=[],notes=[];
  for(const [i,j] of ops){let r;if(j===null)r={s:0,c:'r',m:'bị bỏ sót / máy không nghe thấy'};else if(tc[i]===hc[j])r={s:1,c:'g',m:''};else r=diag(tp[i],hc[j]);
   tot+=r.s;cells.push(`<span class="syl ${r.c}"><span class="c">${esc(tc[i])}</span><span class="p">${esc(mark(tp[i]))}</span></span>`);if(r.m)notes.push(`<b class="zh">${esc(tc[i])}</b> ${esc(mark(tp[i]))}: ${esc(r.m)}`)}
  return {sc:tc.length?tot/tc.length:0,html:cells.join(''),notes}}
 const words=s=>s.toLowerCase().replace(/[’']/g,"'").replace(/[^a-z0-9' ]/g,' ').split(/\s+/).filter(Boolean);
-function judgeEn(target,heard){const t=words(target),h=words(heard);const norm=w=>w.replace(/'/g,'');const ops=align(t,h,(x,y)=>norm(x)===norm(y));let ok=0;const notes=[];
+function judgeEn(target,heard){const t=words(target),h=words(heard);const norm=w=>w.replace(/'/g,'');const ops=align(t,h,(x,y)=>{const a=norm(x),b=norm(y);return a===b?0:Math.min(1,0.2+(1-simW(a,b)))});let ok=0;const notes=[];
  const html=ops.map(([i,j])=>{const good=j!==null&&norm(t[i])===norm(h[j]);if(good){ok++;return esc(t[i])}
-  const hw=j===null?'':h[j];let m='';if(!hw)m='bị bỏ sót hoặc nói quá nhỏ';else if(t[i].startsWith(hw)&&t[i].length>hw.length)m=`thiếu âm cuối "${t[i].slice(hw.length)}" — bật rõ âm cuối`;else if(/th/.test(t[i]))m=`máy nghe thành "${hw}" — "th": đặt đầu lưỡi giữa hai hàm răng`;else m=`máy nghe thành "${hw}"`;
+  if(j!==null&&simW(norm(t[i]),norm(h[j]))>=0.6&&!t[i].startsWith(h[j])){ok+=0.5;notes.push(`<b>${esc(t[i])}</b>: máy nghe thành "${esc(h[j])}" — gần đúng; nếu hai từ đọc giống nhau thì không sao`);return `<span class="w" style="color:var(--warn);text-decoration:underline dotted">${esc(t[i])}</span>`}
+  const hw=j===null?'':h[j];let m='';if(!hw)m='máy không nghe thấy từ này (đọc lướt, nuốt âm hoặc quá nhỏ)';else if(t[i].startsWith(hw)&&t[i].length>hw.length)m=`thiếu âm cuối "${t[i].slice(hw.length)}" — bật rõ âm cuối`;else if(/th/.test(t[i]))m=`máy nghe thành "${hw}" — "th": đặt đầu lưỡi giữa hai hàm răng`;else m=`máy nghe thành "${hw}"`;
   notes.push(`<b>${esc(t[i])}</b>: ${esc(m)}`);return `<span class="w r">${esc(t[i])}</span>`}).join(' ');
+ if(h.length<t.length*0.6)notes.unshift('Máy chỉ nghe được một phần câu: đọc liền cả câu, đừng ngắt lâu giữa chừng.');
  return {sc:t.length?ok/t.length:0,html,notes}}
 /* ---------- speech recognition ---------- */
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null,active=null;
 if(!SR){$('#warn').innerHTML='<b>Trình duyệt này chưa nghe được giọng nói.</b> Hãy mở trang bằng Microsoft Edge hoặc Google Chrome (laptop hoặc Android).';$('#warn').classList.remove('hide')}else $('#warn').classList.add('hide');
 function listen(btn,it,kind){if(!SR)return;
  if(rec){try{rec.stop()}catch(e){}return}
- const lang=kind.startsWith('z')?'zh-CN':'en-US';rec=new SR();rec.lang=lang;rec.interimResults=true;rec.maxAlternatives=5;rec.continuous=false;
- const out=btn.closest('.item').querySelector('.res');let finals=[],interim='',lastInterim='';btn.classList.add('on');btn.textContent='⏹ Dừng';out.innerHTML='<span class="muted">Đang nghe… đọc rõ, chậm.</span>';
- rec.onresult=e=>{interim='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)finals.push([...r].map(a=>a.transcript));else interim+=r[0].transcript}if(interim.trim())lastInterim=interim;
+ const lang=kind.startsWith('z')?'zh-CN':'en-US';rec=new SR();rec.lang=lang;rec.interimResults=true;rec.maxAlternatives=5;rec.continuous=true;let quiet=null;const arm=ms=>{clearTimeout(quiet);quiet=setTimeout(()=>{try{rec&&rec.stop()}catch(e){}},ms)};arm(8000);
+ const out=btn.closest('.item').querySelector('.res');let finals=[],interim='',lastInterim='';btn.classList.add('on');btn.textContent='⏹ Dừng';out.innerHTML='<span class="muted">Đang nghe… đọc liền cả câu, rõ, chậm. Đọc xong máy tự dừng (hoặc bấm ⏹).</span>';
+ rec.onresult=e=>{interim='';for(let i=e.resultIndex;i<e.results.length;i++){const r=e.results[i];if(r.isFinal)finals.push([...r].map(a=>a.transcript));else interim+=r[0].transcript}if(interim.trim())lastInterim=interim;arm(finals.length&&!interim.trim()?1800:3000);
   out.innerHTML=`<span class="muted">Nghe được: ${esc(finals.map(f=>f[0]).join(' ')+' '+interim)}</span>`};
  rec.onerror=e=>{out.innerHTML=`<span class="bad">${e.error==='not-allowed'?'Chưa được phép dùng micro: bấm biểu tượng ổ khóa trên thanh địa chỉ để cho phép.':e.error==='no-speech'?'Máy chưa nghe thấy gì. Nói to hơn.':'Lỗi nhận giọng: '+esc(e.error)}</span>`};
- rec.onend=()=>{btn.classList.remove('on');btn.textContent='🎤 Đọc';rec=null;
+ rec.onend=()=>{clearTimeout(quiet);btn.classList.remove('on');btn.textContent='🎤 Đọc';rec=null;
   finals=finals.map(f=>f.filter(t=>t&&t.trim())).filter(f=>f.length);
   let alts=finals.length===1?finals[0]:finals.length?[finals.map(f=>f[0]).join(kind[0]==='z'?'':' ')]:[];
   if(!alts.length&&lastInterim.trim())alts=[lastInterim];
